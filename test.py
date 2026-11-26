@@ -1,1 +1,1 @@
-print("tes faiz!")
+print("apa")
