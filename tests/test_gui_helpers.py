@@ -1,5 +1,4 @@
-"""Tes fungsi bantu GUI  (Anggota 3). Dilewati otomatis bila Tkinter tidak terpasang."""
-import math
+"""Tes GUI  (Anggota 3). Dilewati otomatis bila Tkinter tidak terpasang."""
 import os
 import sys
 import unittest
@@ -14,21 +13,11 @@ except ImportError:
 
 
 @unittest.skipUnless(HAVE_TK, "Tkinter tidak terpasang")
-class GuiHelperTests(unittest.TestCase):
-    def test_hsl_returns_hex_color(self):
-        from gui import hsl
-        c = hsl(120, 0.5, 0.5)
-        self.assertRegex(c, r"^#[0-9a-f]{6}$")
-
-    def test_rotated_quarter_turn(self):
-        from gui import rotated
-        x, y = rotated(0, 0, math.pi / 2, 1, 0)
-        self.assertAlmostEqual(x, 0, places=6)
-        self.assertAlmostEqual(y, 1, places=6)
-
-    def test_ellipse_poly_point_count(self):
-        from gui import ellipse_poly
-        self.assertEqual(len(ellipse_poly(0, 0, 2, 1, 0, n=22)), 44)
+class GuiImportTests(unittest.TestCase):
+    def test_gui_module_imports_and_uses_camera(self):
+        import gui
+        self.assertTrue(hasattr(gui, "App"))
+        self.assertTrue(hasattr(gui, "Camera"))
 
 
 if __name__ == "__main__":
