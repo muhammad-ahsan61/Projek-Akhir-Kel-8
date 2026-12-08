@@ -14,6 +14,7 @@ CONFIG = {
     "spawn_max": 10.0,
     "group_min": 1,       # jumlah orang per panggilan
     "group_max": 5,
+    "camera_fps": 15,     # berapa kali per detik kamera lift mengambil gambar dan menghitung orang
 }
 
 NAMES = ["A", "B"]                 # nama kedua lift
