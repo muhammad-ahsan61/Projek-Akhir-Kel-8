@@ -1,32 +1,13 @@
 """Tampilan Tkinter: gedung, kotak lift, kontrol, log."""
-import colorsys
-import math
 import time
 import tkinter as tk
 from tkinter import ttk
 
 from config import NAMES
 from simulation import Sim
+from vision import Camera, hsl, png_base64
 
 ROW = 68                          # tinggi satu lantai di gambar gedung (px)
-
-
-def hsl(h, s, l):
-    r, g, b = colorsys.hls_to_rgb(h / 360.0, l, s)
-    return "#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255))
-
-
-def rotated(cx, cy, a, lx, ly):
-    return cx + lx * math.cos(a) - ly * math.sin(a), cy + lx * math.sin(a) + ly * math.cos(a)
-
-
-def ellipse_poly(cx, cy, rx, ry, a, n=22):
-    pts = []
-    for k in range(n):
-        t = 2 * math.pi * k / n
-        x, y = rotated(cx, cy, a, rx * math.cos(t), ry * math.sin(t))
-        pts += [x, y]
-    return pts
 
 
 class App:
@@ -39,6 +20,10 @@ class App:
         self.running = False
         self.speed = 1.0
         self.sim = Sim(cfg, self.log)
+        # kamera di langit-langit tiap lift: jumlah orang berasal dari pengenalan gambar, bukan dari daftar penumpang
+        self.camera = Camera(self.sim.W, self.sim.H, cfg["cell"], size=self.CV, fps=cfg.get("camera_fps", 15))
+        self.sim.counter = self.camera.count
+        self.photos = [None] * len(NAMES)
         root.title("Elevator simulation")
         root.configure(bg="#f4f6f9")
         self.build_ui()
@@ -171,6 +156,8 @@ class App:
     def on_reset(self):
         self.running = False
         self.sim.reset()
+        self.camera.reset()
+        self.photos = [None] * len(NAMES)
         self.logbox.configure(state="normal")
         self.logbox.delete("1.0", "end")
         self.logbox.configure(state="disabled")
@@ -228,55 +215,21 @@ class App:
             fill = "#fca5a5" if sim.is_full(e) else "#cfd5de"
             cv.create_rectangle(x0 + 8, y, x0 + 68, y + ROW - 8, fill=fill, outline=outline, width=3)
             cv.create_text(x0 + 38, y + 18, text=e.name, font=("TkDefaultFont", 13, "bold"))
-            cv.create_text(x0 + 38, y + 38, text=f"{len(e.passengers)} in {sim.arrow(e.dir)}", font=("TkDefaultFont", 9))
-
-    def draw_person(self, cv, p, px):
-        x, y, a = p.draw
-        cx, cy = x * px, y * px
-        w, dd = p.w * px, p.d * px
-        cloth, dark = hsl(p.hue, 0.55, 0.52), hsl(p.hue, 0.55, 0.36)
-        for sgn in (-1, 1):                                       # arms
-            ax, ay = rotated(cx, cy, a, sgn * (w / 2 - w * 0.09), dd * 0.04)
-            cv.create_polygon(ellipse_poly(ax, ay, w * 0.09, dd * 0.36, a), fill=dark, outline="")
-        tx, ty = rotated(cx, cy, a, 0, dd * 0.05)                 # shoulders / torso
-        cv.create_polygon(ellipse_poly(tx, ty, w * 0.37, dd * 0.40, a), fill=cloth, outline="")
-        hx, hy = rotated(cx, cy, a, 0, -dd * 0.02)                # head
-        hr = min(dd * 0.30, w * 0.20)
-        cv.create_oval(hx - hr, hy - hr, hx + hr, hy + hr, fill="#e7bf98", outline="")
-        hair = []                                                 # hair (back of head)
-        for k in range(9):
-            t = (0.15 + 0.70 * k / 8) * math.pi
-            hair += list(rotated(hx, hy, a, hr * 0.92 * math.cos(t), hr * 0.92 * math.sin(t)))
-        cv.create_polygon(hair, fill="#4b3621", outline="")
-        off = dd * 0.30                                           # destination number, kept upright
-        ox, oy = cx - off * math.sin(a), cy + off * math.cos(a)
-        font = ("TkDefaultFont", max(8, int(dd * 0.34)), "bold")
-        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            cv.create_text(ox + dx, oy + dy, text=str(p.dest), font=font, fill="#000000")
-        cv.create_text(ox, oy, text=str(p.dest), font=font, fill="#ffffff")
+            cv.create_text(x0 + 38, y + 38, text=f"{self.camera.count(e)} in {sim.arrow(e.dir)}", font=("TkDefaultFont", 9))
 
     def draw_elevator(self, i):
         sim, e = self.sim, self.sim.el[i]
         cv, size = self.ecv[i], self.CV
+        shot, fresh = self.camera.capture(e, time.perf_counter())     # kamera: ambil gambar + hitung orang
+        if fresh or self.photos[i] is None:
+            self.photos[i] = tk.PhotoImage(data=png_base64(shot.img))
         cv.delete("all")
-        px = size / sim.W
-        n = round(sim.W / self.cfg["cell"])
-        cs = size / n
-        for yy in range(n):
-            for xx in range(n):
-                cv.create_rectangle(xx * cs, yy * cs, (xx + 1) * cs, (yy + 1) * cs,
-                                    fill="#d5dae1" if (xx + yy) % 2 else "#f3f5f8", outline="")
-        for p in e.passengers:
-            self.draw_person(cv, p, px)
-        for p, _t in e.leaving:
-            self.draw_person(cv, p, px)
-        is_open = e.mode == "service" and e.sub in ("unloading", "loading")
-        if is_open:
-            cv.create_rectangle(0, size - 6, size * 0.18, size, fill="#334155", outline="")
-            cv.create_rectangle(size * 0.82, size - 6, size, size, fill="#334155", outline="")
-        else:
-            cv.create_rectangle(0, size - 6, size, size, fill="#334155", outline="")
-        cv.create_text(size / 2, size - 14, text="DOOR", fill="#64748b", font=("TkDefaultFont", 8))
+        cv.create_image(0, 0, image=self.photos[i], anchor="nw")
+        for d in shot.detections:                                       # lingkaran hijau = orang yang terdeteksi
+            cv.create_oval(d.x - d.r - 5, d.y - d.r - 5, d.x + d.r + 5, d.y + d.r + 5, outline="#16a34a", width=2)
+        cv.create_rectangle(0, 0, 124, 20, fill="#0f172a", outline="")
+        cv.create_text(6, 10, anchor="w", text=f"CAMERA: {self.camera.count(e)} people", fill="#86efac",
+                       font=("TkDefaultFont", 9, "bold"))
 
         used = sim.fill_area(e) / sim.area
         bar = self.efill[i]
@@ -291,7 +244,7 @@ class App:
         self.ebadge[i].configure(text=f"floor {fl} · {mode}")
         dests = ", ".join(str(p.dest) for p in e.passengers) or "-"
         self.emeta[i].configure(
-            text=f"{len(e.passengers)} people · {used * 100:.0f}% of area (max {sim.max_fill * 100:.0f}%)"
+            text=f"{self.camera.count(e)} people (camera) · {used * 100:.0f}% of area (max {sim.max_fill * 100:.0f}%)"
                  f"{' · FULL' if sim.is_full(e) else ''}\ndelivered: {e.delivered} · destinations: {dests}")
 
     def render(self):
@@ -300,7 +253,7 @@ class App:
             self.draw_elevator(i)
         sim = self.sim
         w = sum(len(a) for a in sim.waiting)
-        riding = sum(len(e.passengers) for e in sim.el)
+        riding = sum(self.camera.count(e) for e in sim.el)
         status = "running" if self.running else "paused" if sim.t > 0 else "stopped"
         self.state_lbl.configure(text=f"{status} · t={sim.t:.1f}s · waiting {w} · riding {riding} "
                                       f"· delivered {sum(e.delivered for e in sim.el)}")

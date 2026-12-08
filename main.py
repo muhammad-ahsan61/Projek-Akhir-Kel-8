@@ -10,7 +10,10 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("Tkinter belum terpasang. Di Debian/Ubuntu: sudo apt install python3-tk")
 
-from gui import App
+try:
+    from gui import App
+except ImportError as exc:  # mis. Pillow belum terpasang
+    sys.exit(str(exc))
 
 
 def main():
