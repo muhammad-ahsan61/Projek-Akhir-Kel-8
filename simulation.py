@@ -15,6 +15,7 @@ class Sim:
         self.max_fill = cfg["max_fill"]
         self.F = cfg["floors"]
         self.log_fn = log_fn
+        self.counter = None          # fungsi(lift) -> jumlah orang menurut kamera (diisi oleh GUI); None = tidak ada kamera
         self.reset()
 
     def reset(self):
@@ -47,6 +48,10 @@ class Sim:
         return p
 
     # ------------------------------------------------------ elevator state
+    def occupancy(self, e):
+        """Jumlah orang di lift: dari pengenalan gambar kamera jika ada, kalau tidak dari daftar penumpang."""
+        return self.counter(e) if self.counter else len(e.passengers)
+
     def fill_area(self, e):
         return sum(p.w * p.d for p in e.passengers)
 
@@ -91,7 +96,7 @@ class Sim:
                     c += self.F                  # moving away: must finish its sweep first
                 elif d != e.dir:
                     c += self.F / 2              # coming, but the call is for the other way
-            c += 0.7 * len(self.call_floors(e)) + 0.15 * len(e.passengers)
+            c += 0.7 * len(self.call_floors(e)) + 0.15 * self.occupancy(e)
             if self.is_full(e):
                 c += 1000
             c += random.random() * 0.01
@@ -233,7 +238,7 @@ class Sim:
                 e.dir = e.bdir
                 pct = round(100 * self.fill_area(e) / self.area)
                 self.log(f"Elevator {e.name}: person #{p.id} boards at {f} -> {p.dest} "
-                         f"({pct}% full, {len(e.passengers)} inside)", e.name)
+                         f"({pct}% of area used)", e.name)
                 e.timer = cfg["step_time"]
             else:
                 e.blocked = True
